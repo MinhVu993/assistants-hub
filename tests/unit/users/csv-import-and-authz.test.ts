@@ -3,6 +3,8 @@ import { sanitizeAuditPayload } from "@/modules/audit/audit.service";
 import {
   previewEmployeeCsv,
   commitEmployeeCsvImport,
+  validateCommitRows,
+  CsvImportValidationError,
 } from "@/modules/users/csv-import.service";
 import { listUsers } from "@/modules/users/user.service";
 import { ForbiddenError, type ActorContext } from "@/server/authorization/policy-engine";
@@ -104,6 +106,78 @@ describe("previewEmployeeCsv", () => {
     // Row 6 (line 7): invalid email
     const invalidEmailError = preview.errorRows.find((e) => e.rowNumber === 7);
     expect(invalidEmailError?.errors.some((m) => m.includes("email"))).toBe(true);
+  });
+});
+
+describe("validateCommitRows", () => {
+  const activeOrgMaps = {
+    factories: new Map([["FAC-A", "fac-id-a"]]),
+    divisions: new Map([["DIV-1", "div-id-1"]]),
+    departments: new Map([["DEPT-PROD", "dept-id-prod"]]),
+    sections: new Map([["SEC-1", "sec-id-1"]]),
+    lines: new Map([["LINE-01", "line-id-01"]]),
+  };
+
+  it("rejects duplicate employeeCode and unresolved org codes in commit payload", () => {
+    expect(() =>
+      validateCommitRows(
+        [
+          {
+            rowNumber: 2,
+            action: "CREATE",
+            employeeCode: "NV0100",
+            fullName: "Nguyen Van A",
+            email: "a@company.local",
+            factoryCode: "FAC-A",
+            divisionCode: null,
+            departmentCode: "DEPT-PROD",
+            sectionCode: null,
+            lineCode: null,
+            positionName: "Operator",
+            employmentStatus: "ACTIVE",
+          },
+          {
+            rowNumber: 3,
+            action: "CREATE",
+            employeeCode: "NV0100",
+            fullName: "Nguyen Van A Dup",
+            email: null,
+            factoryCode: "FAC-INACTIVE",
+            divisionCode: null,
+            departmentCode: "DEPT-UNKNOWN",
+            sectionCode: null,
+            lineCode: null,
+            positionName: null,
+            employmentStatus: "ACTIVE",
+          },
+        ],
+        activeOrgMaps,
+      ),
+    ).toThrow(CsvImportValidationError);
+  });
+
+  it("passes when all employeeCodes are unique and all non-null org codes exist in active maps", () => {
+    expect(() =>
+      validateCommitRows(
+        [
+          {
+            rowNumber: 2,
+            action: "CREATE",
+            employeeCode: "NV0200",
+            fullName: "Tran Thi B",
+            email: "b@company.local",
+            factoryCode: "FAC-A",
+            divisionCode: "DIV-1",
+            departmentCode: "DEPT-PROD",
+            sectionCode: "SEC-1",
+            lineCode: "LINE-01",
+            positionName: "Leader",
+            employmentStatus: "ACTIVE",
+          },
+        ],
+        activeOrgMaps,
+      ),
+    ).not.toThrow();
   });
 });
 

@@ -265,6 +265,77 @@ export interface CommitCsvImportResult {
   updatedCount: number;
 }
 
+export interface ActiveOrgIdMaps {
+  factories: Map<string, string>;
+  divisions: Map<string, string>;
+  departments: Map<string, string>;
+  sections: Map<string, string>;
+  lines: Map<string, string>;
+}
+
+export class CsvImportValidationError extends Error {
+  public readonly statusCode = 400;
+  public readonly code = "VALIDATION_ERROR";
+  public readonly details: string[];
+
+  constructor(message: string, details: string[] = []) {
+    super(message);
+    this.name = "CsvImportValidationError";
+    this.details = details;
+  }
+}
+
+export function validateCommitRows(
+  validRows: CsvImportValidRow[],
+  orgMaps: ActiveOrgIdMaps,
+): void {
+  const seenCodes = new Set<string>();
+  const errors: string[] = [];
+
+  for (const row of validRows) {
+    if (seenCodes.has(row.employeeCode)) {
+      errors.push(
+        `Dòng ${row.rowNumber}: Trùng mã nhân viên (employeeCode: ${row.employeeCode}) trong danh sách import.`,
+      );
+    } else {
+      seenCodes.add(row.employeeCode);
+    }
+
+    if (row.factoryCode && !orgMaps.factories.has(row.factoryCode)) {
+      errors.push(
+        `Dòng ${row.rowNumber}: Mã nhà máy không hợp lệ hoặc đã ngừng hoạt động (factoryCode: ${row.factoryCode}).`,
+      );
+    }
+    if (row.divisionCode && !orgMaps.divisions.has(row.divisionCode)) {
+      errors.push(
+        `Dòng ${row.rowNumber}: Mã khối/ban không hợp lệ hoặc đã ngừng hoạt động (divisionCode: ${row.divisionCode}).`,
+      );
+    }
+    if (row.departmentCode && !orgMaps.departments.has(row.departmentCode)) {
+      errors.push(
+        `Dòng ${row.rowNumber}: Mã phòng ban không hợp lệ hoặc đã ngừng hoạt động (departmentCode: ${row.departmentCode}).`,
+      );
+    }
+    if (row.sectionCode && !orgMaps.sections.has(row.sectionCode)) {
+      errors.push(
+        `Dòng ${row.rowNumber}: Mã tổ/bộ phận không hợp lệ hoặc đã ngừng hoạt động (sectionCode: ${row.sectionCode}).`,
+      );
+    }
+    if (row.lineCode && !orgMaps.lines.has(row.lineCode)) {
+      errors.push(
+        `Dòng ${row.rowNumber}: Mã chuyền không hợp lệ hoặc đã ngừng hoạt động (lineCode: ${row.lineCode}).`,
+      );
+    }
+  }
+
+  if (errors.length > 0) {
+    throw new CsvImportValidationError(
+      "Dữ liệu import không hợp lệ khi kiểm tra lại trên máy chủ.",
+      errors,
+    );
+  }
+}
+
 export async function commitEmployeeCsvImport(
   validRows: CsvImportValidRow[],
   actor: ActorContext,
@@ -273,159 +344,184 @@ export async function commitEmployeeCsvImport(
   requireAccess(actor, PERMISSIONS.USER_IMPORT);
 
   const startedAt = new Date();
+  const employeeCodes = validRows.map((row) => row.employeeCode);
 
-  return prisma.$transaction(async (tx) => {
-    const [factories, divisions, departments, sections, lines, employeeRole] =
-      await Promise.all([
-        tx.factory.findMany({ select: { id: true, code: true } }),
-        tx.division.findMany({ select: { id: true, code: true } }),
-        tx.department.findMany({ select: { id: true, code: true } }),
-        tx.section.findMany({ select: { id: true, code: true } }),
-        tx.productionLine.findMany({ select: { id: true, code: true } }),
+  return prisma.$transaction(
+    async (tx) => {
+      const [
+        factories,
+        divisions,
+        departments,
+        sections,
+        lines,
+        employeeRole,
+        existingUsers,
+      ] = await Promise.all([
+        tx.factory.findMany({ where: { isActive: true }, select: { id: true, code: true } }),
+        tx.division.findMany({ where: { isActive: true }, select: { id: true, code: true } }),
+        tx.department.findMany({ where: { isActive: true }, select: { id: true, code: true } }),
+        tx.section.findMany({ where: { isActive: true }, select: { id: true, code: true } }),
+        tx.productionLine.findMany({ where: { isActive: true }, select: { id: true, code: true } }),
         tx.role.findUnique({ where: { code: "EMPLOYEE" }, select: { id: true } }),
+        tx.user.findMany({
+          where: { employeeCode: { in: employeeCodes } },
+          select: { id: true, employeeCode: true },
+        }),
       ]);
 
-    const factoryMap = new Map(factories.map((f) => [f.code, f.id]));
-    const divisionMap = new Map(divisions.map((d) => [d.code, d.id]));
-    const departmentMap = new Map(departments.map((d) => [d.code, d.id]));
-    const sectionMap = new Map(sections.map((s) => [s.code, s.id]));
-    const lineMap = new Map(lines.map((l) => [l.code, l.id]));
+      const orgMaps: ActiveOrgIdMaps = {
+        factories: new Map(factories.map((f) => [f.code, f.id])),
+        divisions: new Map(divisions.map((d) => [d.code, d.id])),
+        departments: new Map(departments.map((d) => [d.code, d.id])),
+        sections: new Map(sections.map((s) => [s.code, s.id])),
+        lines: new Map(lines.map((l) => [l.code, l.id])),
+      };
 
-    const now = new Date();
-    let createdCount = 0;
-    let updatedCount = 0;
+      validateCommitRows(validRows, orgMaps);
 
-    for (const row of validRows) {
-      const existingUser = await tx.user.findUnique({
-        where: { employeeCode: row.employeeCode },
+      const existingUserMap = new Map<string, string>();
+      for (const user of existingUsers) {
+        if (user.employeeCode) {
+          existingUserMap.set(user.employeeCode, user.id);
+        }
+      }
+
+      const now = new Date();
+      let createdCount = 0;
+      let updatedCount = 0;
+
+      for (const row of validRows) {
+        const existingUserId = existingUserMap.get(row.employeeCode);
+
+        const factoryId = row.factoryCode ? (orgMaps.factories.get(row.factoryCode) ?? null) : null;
+        const divisionId = row.divisionCode
+          ? (orgMaps.divisions.get(row.divisionCode) ?? null)
+          : null;
+        const departmentId = row.departmentCode
+          ? (orgMaps.departments.get(row.departmentCode) ?? null)
+          : null;
+        const sectionId = row.sectionCode ? (orgMaps.sections.get(row.sectionCode) ?? null) : null;
+        const lineId = row.lineCode ? (orgMaps.lines.get(row.lineCode) ?? null) : null;
+
+        if (existingUserId) {
+          await tx.user.update({
+            where: { id: existingUserId },
+            data: {
+              displayName: row.fullName,
+              email: row.email,
+            },
+          });
+
+          await tx.employeeProfile.upsert({
+            where: { userId: existingUserId },
+            update: {
+              employeeCode: row.employeeCode,
+              fullName: row.fullName,
+              factoryId,
+              divisionId,
+              departmentId,
+              sectionId,
+              lineId,
+              positionName: row.positionName,
+              employmentStatus: row.employmentStatus,
+              sourceSystem: "CSV_IMPORT",
+              syncedAt: now,
+            },
+            create: {
+              userId: existingUserId,
+              employeeCode: row.employeeCode,
+              fullName: row.fullName,
+              factoryId,
+              divisionId,
+              departmentId,
+              sectionId,
+              lineId,
+              positionName: row.positionName,
+              employmentStatus: row.employmentStatus,
+              sourceSystem: "CSV_IMPORT",
+              syncedAt: now,
+            },
+          });
+
+          updatedCount += 1;
+        } else {
+          const createdUser = await tx.user.create({
+            data: {
+              employeeCode: row.employeeCode,
+              displayName: row.fullName,
+              email: row.email,
+              authProvider: "csv_import",
+              authSubject: row.employeeCode,
+              status: "ACTIVE",
+              employeeProfile: {
+                create: {
+                  employeeCode: row.employeeCode,
+                  fullName: row.fullName,
+                  factoryId,
+                  divisionId,
+                  departmentId,
+                  sectionId,
+                  lineId,
+                  positionName: row.positionName,
+                  employmentStatus: row.employmentStatus,
+                  sourceSystem: "CSV_IMPORT",
+                  syncedAt: now,
+                },
+              },
+              ...(employeeRole
+                ? {
+                    roles: {
+                      create: { roleId: employeeRole.id },
+                    },
+                  }
+                : {}),
+            },
+            select: { id: true },
+          });
+
+          existingUserMap.set(row.employeeCode, createdUser.id);
+          createdCount += 1;
+        }
+      }
+
+      const syncLog = await tx.integrationSyncLog.create({
+        data: {
+          sourceSystem: "CSV_IMPORT",
+          syncType: "EMPLOYEE_CSV",
+          status: "SUCCESS",
+          totalRows: validRows.length,
+          successRows: createdCount + updatedCount,
+          failedRows: 0,
+          startedAt,
+          completedAt: new Date(),
+          triggeredById: actor.userId,
+        },
         select: { id: true },
       });
 
-      const factoryId = row.factoryCode ? (factoryMap.get(row.factoryCode) ?? null) : null;
-      const divisionId = row.divisionCode ? (divisionMap.get(row.divisionCode) ?? null) : null;
-      const departmentId = row.departmentCode
-        ? (departmentMap.get(row.departmentCode) ?? null)
-        : null;
-      const sectionId = row.sectionCode ? (sectionMap.get(row.sectionCode) ?? null) : null;
-      const lineId = row.lineCode ? (lineMap.get(row.lineCode) ?? null) : null;
-
-      if (existingUser) {
-        await tx.user.update({
-          where: { id: existingUser.id },
-          data: {
-            displayName: row.fullName,
-            email: row.email,
+      await recordAuditLog(
+        {
+          actorId: actor.userId,
+          action: "USER_CSV_IMPORT_COMMIT",
+          entityType: "IntegrationSyncLog",
+          entityId: syncLog.id,
+          afterJson: {
+            totalRows: validRows.length,
+            createdCount,
+            updatedCount,
           },
-        });
-
-        await tx.employeeProfile.upsert({
-          where: { userId: existingUser.id },
-          update: {
-            employeeCode: row.employeeCode,
-            fullName: row.fullName,
-            factoryId,
-            divisionId,
-            departmentId,
-            sectionId,
-            lineId,
-            positionName: row.positionName,
-            employmentStatus: row.employmentStatus,
-            sourceSystem: "CSV_IMPORT",
-            syncedAt: now,
-          },
-          create: {
-            userId: existingUser.id,
-            employeeCode: row.employeeCode,
-            fullName: row.fullName,
-            factoryId,
-            divisionId,
-            departmentId,
-            sectionId,
-            lineId,
-            positionName: row.positionName,
-            employmentStatus: row.employmentStatus,
-            sourceSystem: "CSV_IMPORT",
-            syncedAt: now,
-          },
-        });
-
-        updatedCount += 1;
-      } else {
-        const createdUser = await tx.user.create({
-          data: {
-            employeeCode: row.employeeCode,
-            displayName: row.fullName,
-            email: row.email,
-            authProvider: "csv_import",
-            authSubject: row.employeeCode,
-            status: "ACTIVE",
-            employeeProfile: {
-              create: {
-                employeeCode: row.employeeCode,
-                fullName: row.fullName,
-                factoryId,
-                divisionId,
-                departmentId,
-                sectionId,
-                lineId,
-                positionName: row.positionName,
-                employmentStatus: row.employmentStatus,
-                sourceSystem: "CSV_IMPORT",
-                syncedAt: now,
-              },
-            },
-            ...(employeeRole
-              ? {
-                  roles: {
-                    create: { roleId: employeeRole.id },
-                  },
-                }
-              : {}),
-          },
-          select: { id: true },
-        });
-
-        void createdUser;
-        createdCount += 1;
-      }
-    }
-
-    const syncLog = await tx.integrationSyncLog.create({
-      data: {
-        sourceSystem: "CSV_IMPORT",
-        syncType: "EMPLOYEE_CSV",
-        status: "SUCCESS",
-        totalRows: validRows.length,
-        successRows: createdCount + updatedCount,
-        failedRows: 0,
-        startedAt,
-        completedAt: new Date(),
-        triggeredById: actor.userId,
-      },
-      select: { id: true },
-    });
-
-    await recordAuditLog(
-      {
-        actorId: actor.userId,
-        action: "USER_CSV_IMPORT_COMMIT",
-        entityType: "IntegrationSyncLog",
-        entityId: syncLog.id,
-        afterJson: {
-          totalRows: validRows.length,
-          createdCount,
-          updatedCount,
+          requestId,
         },
-        requestId,
-      },
-      tx,
-    );
+        tx,
+      );
 
-    return {
-      syncLogId: syncLog.id,
-      totalRows: validRows.length,
-      createdCount,
-      updatedCount,
-    };
-  });
+      return {
+        syncLogId: syncLog.id,
+        totalRows: validRows.length,
+        createdCount,
+        updatedCount,
+      };
+    },
+    { timeout: 30000 },
+  );
 }

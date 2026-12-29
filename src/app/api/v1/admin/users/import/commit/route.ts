@@ -6,7 +6,10 @@ import { ForbiddenError, requireAccess } from "@/server/authorization/policy-eng
 import { createRequestId, errorResponse, okResponse } from "@/server/http/response";
 import { logger } from "@/server/logging/logger";
 import { csvCommitRequestSchema } from "@/modules/users/user.schema";
-import { commitEmployeeCsvImport } from "@/modules/users/csv-import.service";
+import {
+  commitEmployeeCsvImport,
+  CsvImportValidationError,
+} from "@/modules/users/csv-import.service";
 
 export async function POST(request: NextRequest) {
   const requestId = createRequestId();
@@ -66,6 +69,16 @@ export async function POST(request: NextRequest) {
         "Bạn không có quyền import dữ liệu nhân viên.",
         403,
         requestId,
+      );
+    }
+
+    if (err instanceof CsvImportValidationError) {
+      return errorResponse(
+        err.code,
+        err.message,
+        err.statusCode,
+        requestId,
+        err.details,
       );
     }
 
