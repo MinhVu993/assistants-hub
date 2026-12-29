@@ -85,7 +85,7 @@ export default async function EmployeeHomePage({ searchParams }: HomePageProps) 
             Tra cứu nhanh thông báo, quy định, biểu mẫu và liên kết ứng dụng nội bộ.
           </p>
         </div>
-        <HomeSearchBar initialQuery={homeData.query} />
+        <HomeSearchBar key={homeData.query} initialQuery={homeData.query} />
         {homeData.query ? (
           <p className="text-xs text-[var(--text-muted)]">
             Đang lọc kết quả theo từ khóa:{" "}
@@ -228,7 +228,7 @@ export default async function EmployeeHomePage({ searchParams }: HomePageProps) 
           </div>
           <Link
             href="/applications"
-            className="text-sm font-medium text-[var(--brand-primary)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-action)]"
+            className="inline-flex min-h-[44px] items-center text-sm font-medium text-[var(--brand-primary)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-action)]"
           >
             Xem tất cả
           </Link>
