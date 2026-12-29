@@ -1,0 +1,317 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  LOCKED
+}
+
+enum ScopeType {
+  COMPANY
+  FACTORY
+  DIVISION
+  DEPARTMENT
+  SECTION
+  LINE
+}
+
+// ============================================================================
+// Organization Hierarchy (5 levels: Factory -> Division -> Department -> Section -> ProductionLine)
+// ============================================================================
+
+model Factory {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  sourceId  String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  divisions Division[]
+  employees EmployeeProfile[]
+
+  @@index([isActive])
+}
+
+model Division {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  sourceId  String?
+  factoryId String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  factory     Factory           @relation(fields: [factoryId], references: [id], onDelete: Restrict)
+  departments Department[]
+  employees   EmployeeProfile[]
+
+  @@index([factoryId])
+  @@index([isActive])
+}
+
+model Department {
+  id         String   @id @default(cuid())
+  code       String   @unique
+  name       String
+  sourceId   String?
+  divisionId String
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  division  Division          @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  sections  Section[]
+  employees EmployeeProfile[]
+
+  @@index([divisionId])
+  @@index([isActive])
+}
+
+model Section {
+  id           String   @id @default(cuid())
+  code         String   @unique
+  name         String
+  sourceId     String?
+  departmentId String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  department Department        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  lines      ProductionLine[]
+  employees  EmployeeProfile[]
+
+  @@index([departmentId])
+  @@index([isActive])
+}
+
+model ProductionLine {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  sourceId  String?
+  sectionId String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  section   Section           @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  employees EmployeeProfile[]
+
+  @@index([sectionId])
+  @@index([isActive])
+}
+
+// ============================================================================
+// Users, Sessions & Employee Profile
+// ============================================================================
+
+model User {
+  id              String     @id @default(cuid())
+  employeeCode    String?    @unique
+  displayName     String
+  email           String?
+  authProvider    String
+  authSubject     String
+  status          UserStatus @default(ACTIVE)
+  preferredLocale String     @default("vi-VN")
+  lastLoginAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  sessions          UserSession[]
+  employeeProfile   EmployeeProfile?
+  roles             UserRole[]
+  scopes            UserScope[]
+  auditLogs         AuditLog[]
+  triggeredSyncLogs IntegrationSyncLog[]
+
+  @@unique([authProvider, authSubject])
+  @@index([email])
+  @@index([status])
+}
+
+model UserSession {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model EmployeeProfile {
+  id               String    @id @default(cuid())
+  userId           String    @unique
+  employeeCode     String    @unique
+  fullName         String
+  factoryId        String?
+  divisionId       String?
+  departmentId     String?
+  sectionId        String?
+  lineId           String?
+  positionName     String?
+  employmentStatus String    @default("ACTIVE")
+  sourceSystem     String?
+  sourceUpdatedAt  DateTime?
+  syncedAt         DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  factory    Factory?        @relation(fields: [factoryId], references: [id], onDelete: SetNull)
+  division   Division?       @relation(fields: [divisionId], references: [id], onDelete: SetNull)
+  department Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  section    Section?        @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  line       ProductionLine? @relation(fields: [lineId], references: [id], onDelete: SetNull)
+
+  @@index([factoryId, divisionId, departmentId, sectionId, lineId, employmentStatus])
+  @@index([factoryId])
+  @@index([divisionId])
+  @@index([departmentId])
+  @@index([sectionId])
+  @@index([lineId])
+  @@index([employmentStatus])
+}
+
+// ============================================================================
+// RBAC & Scope-Based Access Control
+// ============================================================================
+
+model Role {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  roles RolePermission[]
+}
+
+model UserRole {
+  id        String   @id @default(cuid())
+  userId    String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+}
+
+model RolePermission {
+  id           String   @id @default(cuid())
+  roleId       String
+  permissionId String
+  createdAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model UserScope {
+  id        String    @id @default(cuid())
+  userId    String
+  scopeType ScopeType
+  scopeId   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, scopeType, scopeId])
+  @@index([userId, scopeType])
+}
+
+// ============================================================================
+// External Applications, Integration Sync Logs & Audit Trail
+// ============================================================================
+
+model ExternalApplication {
+  id              String     @id @default(cuid())
+  code            String     @unique
+  name            String
+  description     String?
+  url             String
+  iconName        String
+  openInNewTab    Boolean    @default(true)
+  sortOrder       Int        @default(0)
+  isActive        Boolean    @default(true)
+  targetScopeType ScopeType?
+  targetScopeId   String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+model IntegrationSyncLog {
+  id               String    @id @default(cuid())
+  sourceSystem     String
+  syncType         String
+  status           String
+  totalRows        Int       @default(0)
+  successRows      Int       @default(0)
+  failedRows       Int       @default(0)
+  errorSummaryJson Json?
+  startedAt        DateTime  @default(now())
+  completedAt      DateTime?
+  triggeredById    String?
+
+  triggeredBy User? @relation(fields: [triggeredById], references: [id], onDelete: SetNull)
+
+  @@index([sourceSystem, startedAt(sort: Desc)])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  beforeJson Json?
+  afterJson  Json?
+  ipAddress  String?
+  userAgent  String?
+  requestId  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt(sort: Desc)])
+}
