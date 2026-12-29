@@ -79,6 +79,18 @@ export class EmployeeCodeAuthAdapter implements AuthAdapter {
       };
     }
 
+    const verify = this.options.verifyCredential ?? defaultVerifyCredential;
+    const isValid = await verify(user, verificationCode);
+
+    if (!isValid) {
+      return {
+        ok: false,
+        code: "INVALID_CREDENTIALS",
+        message: "Mã nhân viên hoặc mã xác thực không chính xác.",
+        status: 401,
+      };
+    }
+
     if (user.status === "INACTIVE") {
       return {
         ok: false,
@@ -94,18 +106,6 @@ export class EmployeeCodeAuthAdapter implements AuthAdapter {
         code: "USER_LOCKED",
         message: "Tài khoản đang bị khóa. Vui lòng liên hệ Bộ phận IT.",
         status: 403,
-      };
-    }
-
-    const verify = this.options.verifyCredential ?? defaultVerifyCredential;
-    const isValid = await verify(user, verificationCode);
-
-    if (!isValid) {
-      return {
-        ok: false,
-        code: "INVALID_CREDENTIALS",
-        message: "Mã nhân viên hoặc mã xác thực không chính xác.",
-        status: 401,
       };
     }
 

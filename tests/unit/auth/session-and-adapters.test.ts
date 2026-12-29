@@ -6,6 +6,7 @@ import {
   hashSessionToken,
 } from "@/server/auth/session";
 import { MockAuthAdapter } from "@/server/auth/adapters/mock-adapter";
+import { EmployeeCodeAuthAdapter } from "@/server/auth/adapters/employee-code-adapter";
 import { OidcAuthAdapter } from "@/server/auth/adapters/oidc-adapter";
 import { authenticateUser } from "@/server/auth/auth-service";
 import type { AuthAdapter, AuthenticatedUser } from "@/server/auth/types";
@@ -131,6 +132,119 @@ describe("authenticateUser", () => {
     if (!result.ok) {
       expect(result.code).toBe("USER_LOCKED");
       expect(result.status).toBe(403);
+    }
+  });
+});
+
+describe("EmployeeCodeAuthAdapter", () => {
+  const activeUser: AuthenticatedUser = {
+    id: "user-active-1",
+    employeeCode: "DEMO-0011",
+    displayName: "Demo Worker",
+    email: "demo.0011@demo.local",
+    status: "ACTIVE",
+    preferredLocale: "vi-VN",
+    authProvider: "employee_code",
+  };
+
+  it("returns 400 VALIDATION_ERROR when employeeCode or verificationCode is missing", async () => {
+    const adapter = new EmployeeCodeAuthAdapter({
+      findUserByEmployeeCode: vi.fn().mockResolvedValue(activeUser),
+      verifyCredential: vi.fn().mockResolvedValue(true),
+    });
+
+    const missingCode = await adapter.authenticate({ verificationCode: "1234" });
+    expect(missingCode.ok).toBe(false);
+    if (!missingCode.ok) {
+      expect(missingCode.code).toBe("VALIDATION_ERROR");
+      expect(missingCode.status).toBe(400);
+    }
+
+    const missingSecret = await adapter.authenticate({ employeeCode: "DEMO-0011" });
+    expect(missingSecret.ok).toBe(false);
+    if (!missingSecret.ok) {
+      expect(missingSecret.code).toBe("VALIDATION_ERROR");
+      expect(missingSecret.status).toBe(400);
+    }
+  });
+
+  it("returns 401 INVALID_CREDENTIALS for unknown user", async () => {
+    const adapter = new EmployeeCodeAuthAdapter({
+      findUserByEmployeeCode: vi.fn().mockResolvedValue(null),
+      verifyCredential: vi.fn().mockResolvedValue(true),
+    });
+
+    const result = await adapter.authenticate({
+      employeeCode: "UNKNOWN-999",
+      verificationCode: "1234",
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe("INVALID_CREDENTIALS");
+      expect(result.status).toBe(401);
+    }
+  });
+
+  it("returns 401 INVALID_CREDENTIALS when verification code is wrong", async () => {
+    const adapter = new EmployeeCodeAuthAdapter({
+      findUserByEmployeeCode: vi.fn().mockResolvedValue(activeUser),
+      verifyCredential: vi.fn().mockResolvedValue(false),
+    });
+
+    const result = await adapter.authenticate({
+      employeeCode: "DEMO-0011",
+      verificationCode: "wrong",
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe("INVALID_CREDENTIALS");
+      expect(result.status).toBe(401);
+    }
+  });
+
+  it("succeeds for active user with valid credentials", async () => {
+    const adapter = new EmployeeCodeAuthAdapter({
+      findUserByEmployeeCode: vi.fn().mockResolvedValue(activeUser),
+      verifyCredential: vi.fn().mockResolvedValue(true),
+    });
+
+    const result = await adapter.authenticate({
+      employeeCode: "demo-0011",
+      verificationCode: "1234",
+    });
+    expect(result).toEqual({ ok: true, user: activeUser });
+  });
+
+  it("returns 401 INVALID_CREDENTIALS when credential is invalid even if user is INACTIVE or LOCKED", async () => {
+    const inactiveUser: AuthenticatedUser = { ...activeUser, status: "INACTIVE" };
+    const lockedUser: AuthenticatedUser = { ...activeUser, status: "LOCKED" };
+
+    const inactiveAdapter = new EmployeeCodeAuthAdapter({
+      findUserByEmployeeCode: vi.fn().mockResolvedValue(inactiveUser),
+      verifyCredential: vi.fn().mockResolvedValue(false),
+    });
+    const inactiveRes = await inactiveAdapter.authenticate({
+      employeeCode: "DEMO-0011",
+      verificationCode: "wrong",
+    });
+    expect(inactiveRes.ok).toBe(false);
+    if (!inactiveRes.ok) {
+      expect(inactiveRes.code).toBe("INVALID_CREDENTIALS");
+      expect(inactiveRes.status).toBe(401);
+    }
+
+    const lockedAdapter = new EmployeeCodeAuthAdapter({
+      findUserByEmployeeCode: vi.fn().mockResolvedValue(lockedUser),
+      verifyCredential: vi.fn().mockResolvedValue(false),
+    });
+    const lockedRes = await lockedAdapter.authenticate({
+      employeeCode: "DEMO-0011",
+      verificationCode: "wrong",
+    });
+    expect(lockedRes.ok).toBe(false);
+    if (!lockedRes.ok) {
+      expect(lockedRes.code).toBe("INVALID_CREDENTIALS");
+      expect(lockedRes.status).toBe(401);
     }
   });
 });
