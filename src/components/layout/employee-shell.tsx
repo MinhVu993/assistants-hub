@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   LogOut,
   Megaphone,
+  Shield,
 } from "lucide-react";
 import { toast } from "sonner";
 import { OfflineBanner } from "@/components/ui/state-views";
@@ -34,6 +35,7 @@ export interface EmployeeShellProps {
   displayName: string;
   orgLabel?: string | null;
   unreadCount?: number;
+  canAccessAdmin?: boolean;
   children: React.ReactNode;
 }
 
@@ -42,6 +44,7 @@ export function EmployeeShell({
   displayName,
   orgLabel,
   unreadCount = 0,
+  canAccessAdmin = false,
   children,
 }: EmployeeShellProps) {
   const pathname = usePathname() ?? "/home";
@@ -58,6 +61,9 @@ export function EmployeeShell({
       });
       if (!response.ok) {
         throw new Error("Không thể đăng xuất.");
+      }
+      if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: "CLEAR_CACHES" });
       }
       router.push("/login");
       router.refresh();
@@ -79,30 +85,27 @@ export function EmployeeShell({
       </a>
 
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Link
-              href="/home"
-              className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[var(--brand-primary)] text-white transition-colors hover:bg-[var(--brand-primary-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-action)]"
-              aria-label={appName}
-            >
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+          {/* Brand */}
+          <Link
+            href="/home"
+            className="flex shrink-0 cursor-pointer items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-action)]"
+            aria-label={appName}
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-primary)] text-white">
               <Building2 className="h-5 w-5" aria-hidden="true" />
-            </Link>
-            <div className="min-w-0">
-              <p className="truncate text-xs font-semibold uppercase tracking-wide text-[var(--brand-primary)]">
-                {appName}
+            </span>
+            <div className="hidden sm:block">
+              <p className="whitespace-nowrap text-sm font-bold leading-tight tracking-tight text-[var(--brand-primary)]">
+                Cổng Thông Tin Nội Bộ
               </p>
-              <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                {displayName}
+              <p className="whitespace-nowrap text-[11px] font-medium text-[var(--text-muted)]">
+                Employee Information Hub
               </p>
-              {orgLabel ? (
-                <p className="truncate text-xs text-[var(--text-muted)]">
-                  {orgLabel}
-                </p>
-              ) : null}
             </div>
-          </div>
+          </Link>
 
+          {/* Desktop single-line navigation */}
           <nav
             aria-label="Điều hướng chính"
             className="hidden items-center gap-1 md:flex"
@@ -115,7 +118,7 @@ export function EmployeeShell({
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-action)] ${
+                  className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-action)] ${
                     active
                       ? "bg-[var(--brand-primary)] text-white"
                       : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-subtle)] hover:text-[var(--text-primary)]"
@@ -128,33 +131,57 @@ export function EmployeeShell({
             })}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-1">
+          {/* Right actions & Identity */}
+          <div className="flex shrink-0 items-center gap-2">
+            {canAccessAdmin ? (
+              <Link
+                href="/admin/dashboard"
+                className="hidden h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] px-3 text-xs font-semibold text-[var(--brand-primary)] transition-colors hover:border-[var(--brand-primary)] lg:inline-flex"
+              >
+                <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Quản trị</span>
+              </Link>
+            ) : null}
+
             <Link
-              href="/announcements"
+              href="/notifications"
               aria-label={
                 unreadCount > 0
                   ? `Thông báo (${unreadCount} chưa đọc)`
-                  : "Thông báo"
+                  : "Hộp thư thông báo"
               }
-              className="relative inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-action)]"
+              className="relative inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-action)]"
             >
               <Bell className="h-5 w-5" aria-hidden="true" />
               {unreadCount > 0 ? (
-                <span className="absolute right-1.5 top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-[var(--status-urgent-fg)] px-1 text-[11px] font-semibold leading-[18px] text-white">
+                <span className="absolute right-1 top-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-[var(--status-urgent-fg)] px-1 text-[10px] font-bold leading-[18px] text-white">
                   {badgeText}
                 </span>
               ) : null}
             </Link>
+
+            <div className="hidden h-7 w-px bg-[var(--border-subtle)] sm:block" aria-hidden="true" />
+
+            <div className="hidden max-w-[180px] text-right xl:block">
+              <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                {displayName}
+              </p>
+              {orgLabel ? (
+                <p className="truncate text-[11px] text-[var(--text-muted)]">
+                  {orgLabel}
+                </p>
+              ) : null}
+            </div>
 
             <button
               type="button"
               onClick={handleLogout}
               disabled={isLoggingOut}
               aria-label="Đăng xuất"
-              className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-action)] disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-action)] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <LogOut className="h-5 w-5" aria-hidden="true" />
-              <span className="hidden lg:inline">
+              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">
                 {isLoggingOut ? "Đang thoát..." : "Đăng xuất"}
               </span>
             </button>
@@ -166,11 +193,12 @@ export function EmployeeShell({
 
       <main
         id="employee-main-content"
-        className="mx-auto w-full max-w-5xl px-4 py-5 pb-20 md:pb-8"
+        className="mx-auto w-full max-w-7xl px-4 py-6 pb-24 sm:px-6 md:pb-10"
       >
         {children}
       </main>
 
+      {/* Mobile bottom navigation */}
       <nav
         aria-label="Điều hướng di động"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] md:hidden"

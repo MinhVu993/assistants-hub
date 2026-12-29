@@ -22,6 +22,65 @@ enum ScopeType {
   LINE
 }
 
+enum ContentType {
+  POLICY
+  GUIDE
+  PROCEDURE
+  FAQ
+  PAGE
+  OTHER
+}
+
+enum ContentVersionStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  SCHEDULED
+  PUBLISHED
+  SUPERSEDED
+  EXPIRED
+  WITHDRAWN
+  REJECTED
+}
+
+enum AnnouncementPriority {
+  NORMAL
+  IMPORTANT
+  URGENT
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+  CANCELLED
+}
+
+enum NotificationChannel {
+  IN_APP
+  WEB_PUSH
+  EMAIL
+}
+
+enum DeliveryStatus {
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum FeedbackStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_FOR_EMPLOYEE
+  RESOLVED
+  CLOSED
+}
+
 // ============================================================================
 // Organization Hierarchy (5 levels: Factory -> Division -> Department -> Section -> ProductionLine)
 // ============================================================================
@@ -69,9 +128,13 @@ model Department {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  division  Division          @relation(fields: [divisionId], references: [id], onDelete: Restrict)
-  sections  Section[]
-  employees EmployeeProfile[]
+  division           Division          @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  sections           Section[]
+  employees          EmployeeProfile[]
+  ownedContents      Content[]
+  ownedDocuments     Document[]
+  ownedAnnouncements Announcement[]
+  feedbackTickets    FeedbackTicket[]
 
   @@index([divisionId])
   @@index([isActive])
@@ -129,12 +192,30 @@ model User {
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  sessions          UserSession[]
-  employeeProfile   EmployeeProfile?
-  roles             UserRole[]
-  scopes            UserScope[]
-  auditLogs         AuditLog[]
-  triggeredSyncLogs IntegrationSyncLog[]
+  sessions                 UserSession[]
+  employeeProfile          EmployeeProfile?
+  roles                    UserRole[]
+  scopes                   UserScope[]
+  auditLogs                AuditLog[]
+  triggeredSyncLogs        IntegrationSyncLog[]
+  createdContents          Content[]        @relation("ContentCreatedBy")
+  createdContentVersions   ContentVersion[] @relation("ContentVersionCreatedBy")
+  approvedContentVersions  ContentVersion[] @relation("ContentVersionApprovedBy")
+  publishedContentVersions ContentVersion[]  @relation("ContentVersionPublishedBy")
+  workflowActions          WorkflowAction[]  @relation("WorkflowActionActor")
+  createdDocuments            Document[]              @relation("DocumentCreatedBy")
+  uploadedDocumentVersions    DocumentVersion[]       @relation("DocumentVersionUploadedBy")
+  createdAudienceGroups       AudienceGroup[]         @relation("AudienceGroupCreatedBy")
+  createdAnnouncements        Announcement[]          @relation("AnnouncementCreatedBy")
+  approvedAnnouncements       Announcement[]          @relation("AnnouncementApprovedBy")
+  publishedAnnouncements      Announcement[]          @relation("AnnouncementPublishedBy")
+  createdAnnouncementVersions AnnouncementVersion[]   @relation("AnnouncementVersionCreatedBy")
+  announcementRecipients      AnnouncementRecipient[]
+  announcementInteractions    AnnouncementInteraction[]
+  notifications               Notification[]
+  createdFeedbackTickets      FeedbackTicket[]          @relation("FeedbackTicketCreatedBy")
+  assignedFeedbackTickets     FeedbackTicket[]          @relation("FeedbackTicketAssignedTo")
+  feedbackReplies             FeedbackReply[]           @relation("FeedbackReplyAuthor")
 
   @@unique([authProvider, authSubject])
   @@index([email])
@@ -314,4 +395,420 @@ model AuditLog {
   @@index([createdAt(sort: Desc)])
   @@index([entityType, entityId])
   @@index([actorId, createdAt(sort: Desc)])
+}
+
+// ============================================================================
+// Knowledge Base, Content Versioning & Workflow Actions
+// ============================================================================
+
+model ContentCategory {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  slug        String   @unique
+  description String?
+  parentId    String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  parent    ContentCategory?  @relation("ContentCategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children  ContentCategory[] @relation("ContentCategoryHierarchy")
+  contents  Content[]
+  documents Document[]
+
+  @@index([parentId])
+  @@index([isActive, sortOrder])
+}
+
+model Content {
+  id                        String               @id @default(cuid())
+  contentCode               String               @unique
+  slug                      String               @unique
+  contentType               ContentType
+  categoryId                String
+  ownerDepartmentId         String?
+  status                    ContentVersionStatus @default(DRAFT)
+  currentPublishedVersionId String?
+  createdById               String
+  archivedAt                DateTime?
+  createdAt                 DateTime             @default(now())
+  updatedAt                 DateTime             @updatedAt
+
+  category        ContentCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  ownerDepartment Department?      @relation(fields: [ownerDepartmentId], references: [id], onDelete: SetNull)
+  createdBy       User             @relation("ContentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  versions        ContentVersion[]
+  targets         ContentTarget[]
+  linkedDocuments Document[]
+
+  @@index([categoryId])
+  @@index([ownerDepartmentId])
+  @@index([status])
+  @@index([contentType])
+}
+
+model ContentVersion {
+  id              String               @id @default(cuid())
+  contentId       String
+  versionNumber   Int
+  versionLabel    String
+  title           String
+  summary         String
+  bodyJson        Json
+  plainTextSearch String
+  changeSummary   String
+  effectiveFrom   DateTime
+  effectiveUntil  DateTime?
+  locale          String               @default("vi-VN")
+  status          ContentVersionStatus @default(DRAFT)
+  createdById     String
+  submittedAt     DateTime?
+  approvedAt      DateTime?
+  approvedById    String?
+  publishedAt     DateTime?
+  publishedById   String?
+  createdAt       DateTime             @default(now())
+
+  content     Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  createdBy   User    @relation("ContentVersionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy  User?   @relation("ContentVersionApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  publishedBy User?   @relation("ContentVersionPublishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
+
+  @@unique([contentId, versionNumber])
+  @@index([contentId, status])
+  @@index([status, effectiveFrom, effectiveUntil])
+}
+
+model ContentTarget {
+  id        String    @id @default(cuid())
+  contentId String
+  scopeType ScopeType
+  scopeId   String?
+
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@index([contentId, scopeType])
+}
+
+model WorkflowAction {
+  id         String   @id @default(cuid())
+  entityType String
+  entityId   String
+  versionId  String?
+  actorId    String
+  action     String
+  comment    String?
+  fromState  String
+  toState    String
+  createdAt  DateTime @default(now())
+
+  actor User @relation("WorkflowActionActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId, createdAt(sort: Desc)])
+}
+
+// ============================================================================
+// Document Library & Versioned Private Files
+// ============================================================================
+
+model Document {
+  id                        String               @id @default(cuid())
+  documentCode              String               @unique
+  title                     String
+  description               String?
+  categoryId                String
+  ownerDepartmentId         String?
+  linkedContentId           String?
+  isSensitive               Boolean              @default(false)
+  status                    ContentVersionStatus @default(DRAFT)
+  currentPublishedVersionId String?
+  createdById               String
+  createdAt                 DateTime             @default(now())
+  updatedAt                 DateTime             @updatedAt
+
+  category        ContentCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  ownerDepartment Department?       @relation(fields: [ownerDepartmentId], references: [id], onDelete: SetNull)
+  linkedContent   Content?          @relation(fields: [linkedContentId], references: [id], onDelete: SetNull)
+  createdBy       User              @relation("DocumentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  versions        DocumentVersion[]
+
+  @@index([categoryId, status])
+  @@index([ownerDepartmentId])
+}
+
+model DocumentVersion {
+  id               String               @id @default(cuid())
+  documentId       String
+  versionNumber    Int
+  versionLabel     String
+  storageKey       String
+  originalFileName String
+  mimeType         String
+  fileSize         Int
+  checksum         String
+  effectiveFrom    DateTime
+  effectiveUntil   DateTime?
+  changeSummary    String
+  uploadedById     String
+  uploadedAt       DateTime             @default(now())
+  status           ContentVersionStatus @default(DRAFT)
+
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  uploadedBy User     @relation("DocumentVersionUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@unique([documentId, versionNumber])
+  @@index([documentId, status])
+}
+
+// ============================================================================
+// Announcements, Audience Groups & Recipient Snapshots
+// ============================================================================
+
+model AudienceGroup {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy           User                 @relation("AudienceGroupCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  rules               AudienceRule[]
+  announcementTargets AnnouncementTarget[]
+
+  @@index([isActive])
+}
+
+model AudienceRule {
+  id              String    @id @default(cuid())
+  audienceGroupId String
+  scopeType       ScopeType
+  scopeId         String?
+  specificUserId  String?
+  createdAt       DateTime  @default(now())
+
+  audienceGroup AudienceGroup @relation(fields: [audienceGroupId], references: [id], onDelete: Cascade)
+
+  @@index([audienceGroupId])
+}
+
+model Announcement {
+  id                   String               @id @default(cuid())
+  announcementCode     String               @unique
+  slug                 String               @unique
+  priority             AnnouncementPriority @default(NORMAL)
+  status               AnnouncementStatus   @default(DRAFT)
+  currentVersionNumber Int                  @default(1)
+  displayFrom          DateTime
+  displayUntil         DateTime?
+  isPinned             Boolean              @default(false)
+  requiresAck          Boolean              @default(false)
+  ownerDepartmentId    String?
+  createdById          String
+  approvedById         String?
+  approvedAt           DateTime?
+  publishedById        String?
+  publishedAt          DateTime?
+  archivedAt           DateTime?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  ownerDepartment Department?             @relation(fields: [ownerDepartmentId], references: [id], onDelete: SetNull)
+  createdBy       User                    @relation("AnnouncementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy      User?                   @relation("AnnouncementApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  publishedBy     User?                   @relation("AnnouncementPublishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
+  versions        AnnouncementVersion[]
+  targets         AnnouncementTarget[]
+  recipients      AnnouncementRecipient[]
+  interactions    AnnouncementInteraction[]
+
+  @@index([status, displayFrom, displayUntil])
+  @@index([priority, isPinned])
+  @@index([ownerDepartmentId])
+}
+
+model AnnouncementVersion {
+  id              String   @id @default(cuid())
+  announcementId  String
+  versionNumber   Int
+  title           String
+  summary         String
+  bodyJson        Json
+  plainTextSearch String
+  changeSummary   String
+  locale          String   @default("vi-VN")
+  createdById     String
+  createdAt       DateTime @default(now())
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation("AnnouncementVersionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([announcementId, versionNumber])
+  @@index([announcementId])
+}
+
+model AnnouncementTarget {
+  id              String    @id @default(cuid())
+  announcementId  String
+  audienceGroupId String?
+  scopeType       ScopeType
+  scopeId         String?
+  specificUserId  String?
+  createdAt       DateTime  @default(now())
+
+  announcement  Announcement   @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  audienceGroup AudienceGroup? @relation(fields: [audienceGroupId], references: [id], onDelete: SetNull)
+
+  @@index([announcementId, scopeType])
+}
+
+model AnnouncementRecipient {
+  id                     String   @id @default(cuid())
+  announcementId         String
+  userId                 String
+  employeeCodeSnapshot   String
+  factoryCodeSnapshot    String?
+  divisionCodeSnapshot   String?
+  departmentCodeSnapshot String?
+  sectionCodeSnapshot    String?
+  lineCodeSnapshot       String?
+  targetResolvedAt       DateTime @default(now())
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([announcementId, factoryCodeSnapshot, departmentCodeSnapshot])
+  @@index([userId])
+}
+
+// ============================================================================
+// Acknowledgements & Notifications (Phase 6)
+// ============================================================================
+
+model AnnouncementInteraction {
+  id                     String    @id @default(cuid())
+  announcementId         String
+  userId                 String
+  viewedAt               DateTime?
+  acknowledgedAt         DateTime?
+  acknowledgementVersion Int?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([announcementId, viewedAt])
+  @@index([announcementId, acknowledgedAt])
+}
+
+model Notification {
+  id         String    @id @default(cuid())
+  userId     String
+  type       String
+  title      String
+  body       String
+  targetType String
+  targetId   String
+  dedupeKey  String?   @unique
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime?
+
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+}
+
+model NotificationDelivery {
+  id                String              @id @default(cuid())
+  notificationId    String
+  channel           NotificationChannel @default(IN_APP)
+  status            DeliveryStatus      @default(QUEUED)
+  providerMessageId String?
+  attemptCount      Int                 @default(0)
+  lastError         String?
+  sentAt            DateTime?
+  createdAt         DateTime            @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([notificationId, channel])
+}
+
+// ============================================================================
+// FAQ & Feedback (Phase 7)
+// ============================================================================
+
+model FaqCategory {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  slug      String   @unique
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+
+  articles FaqArticle[]
+}
+
+model FaqArticle {
+  id               String   @id @default(cuid())
+  categoryId       String
+  slug             String   @unique
+  question         String
+  answerText       String
+  plainTextSearch  String
+  linkedContentId  String?
+  linkedDocumentId String?
+  locale           String   @default("vi-VN")
+  isPublished      Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  category FaqCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([categoryId, isPublished])
+}
+
+model FeedbackTicket {
+  id           String         @id @default(cuid())
+  ticketCode   String         @unique
+  category     String
+  subject      String
+  body         String
+  status       FeedbackStatus @default(OPEN)
+  createdById  String
+  assignedToId String?
+  departmentId String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  createdBy  User            @relation("FeedbackTicketCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  assignedTo User?           @relation("FeedbackTicketAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  department Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  replies    FeedbackReply[]
+
+  @@index([createdById, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+}
+
+model FeedbackReply {
+  id             String   @id @default(cuid())
+  ticketId       String
+  authorId       String
+  body           String
+  isInternalNote Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  ticket FeedbackTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User           @relation("FeedbackReplyAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, createdAt])
 }

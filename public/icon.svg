@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Factory Hub">
+  <rect width="512" height="512" rx="96" fill="#0f172a" />
+  <path
+    d="M96 368V208l96 48v-48l96 48v-48l128 64v96H96z"
+    fill="#38bdf8"
+  />
+  <rect x="136" y="296" width="44" height="44" rx="6" fill="#0f172a" />
+  <rect x="208" y="296" width="44" height="44" rx="6" fill="#0f172a" />
+  <rect x="280" y="296" width="44" height="44" rx="6" fill="#0f172a" />
+  <rect x="352" y="296" width="36" height="72" rx="6" fill="#f8fafc" />
+  <rect x="344" y="112" width="40" height="112" rx="8" fill="#f8fafc" />
+</svg>
