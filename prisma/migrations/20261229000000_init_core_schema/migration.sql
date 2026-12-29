@@ -422,3 +422,6 @@ ALTER TABLE "IntegrationSyncLog" ADD CONSTRAINT "IntegrationSyncLog_triggeredByI
 -- AddForeignKey
 ALTER TABLE "AuditLog" ADD CONSTRAINT "AuditLog_actorId_fkey" FOREIGN KEY ("actorId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
+
+-- Prevent duplicate NULL scopeId entries (e.g. COMPANY scope) in PostgreSQL
+CREATE UNIQUE INDEX "UserScope_userId_scopeType_null_scope_key" ON "UserScope"("userId", "scopeType") WHERE "scopeId" IS NULL;

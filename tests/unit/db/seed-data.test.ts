@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildSyntheticSeedDataset } from "../../../prisma/seed";
+import type { PrismaClient } from "@prisma/client";
+import { buildSyntheticSeedDataset, seedDatabase } from "../../../prisma/seed";
 
 describe("buildSyntheticSeedDataset", () => {
   const dataset = buildSyntheticSeedDataset({});
@@ -94,5 +95,14 @@ describe("buildSyntheticSeedDataset", () => {
     });
     expect(custom.externalApps[0].url).toBe("https://chamcong.internal.example");
     expect(custom.externalApps[1].url).toBe("https://suatan.internal.example");
+  });
+});
+
+describe("seedDatabase", () => {
+  it("rejects execution when NODE_ENV is production", async () => {
+    const fakePrisma = {} as PrismaClient;
+    await expect(
+      seedDatabase(fakePrisma, { NODE_ENV: "production" }),
+    ).rejects.toThrow(/production/i);
   });
 });

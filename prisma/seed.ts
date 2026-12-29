@@ -549,6 +549,12 @@ export async function seedDatabase(
   prisma: PrismaClient,
   env: Record<string, string | undefined> = process.env,
 ): Promise<void> {
+  if ((env.NODE_ENV ?? process.env.NODE_ENV) === "production") {
+    throw new Error(
+      "Refusing to run synthetic seedDatabase with mock users when NODE_ENV is production.",
+    );
+  }
+
   const dataset = buildSyntheticSeedDataset(env);
 
   // 1. Factories
