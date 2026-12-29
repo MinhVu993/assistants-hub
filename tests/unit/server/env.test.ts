@@ -22,8 +22,30 @@ describe("parseEnv", () => {
         ...validDevEnv,
         NODE_ENV: "production",
         AUTH_PROVIDER: "mock",
+        SESSION_SECRET: "prod-strong-secret-value-at-least-32-chars",
       }),
     ).toThrow(/AUTH_PROVIDER=mock.*production|production.*AUTH_PROVIDER=mock/i);
+  });
+
+  it("throws a security error when NODE_ENV=production and SESSION_SECRET is omitted or uses the dev default", () => {
+    const { SESSION_SECRET: _removed, ...envWithoutSecret } = validDevEnv;
+    void _removed;
+
+    expect(() =>
+      parseEnv({
+        ...envWithoutSecret,
+        NODE_ENV: "production",
+        AUTH_PROVIDER: "oidc",
+      }),
+    ).toThrow(/SESSION_SECRET/i);
+
+    expect(() =>
+      parseEnv({
+        ...validDevEnv,
+        NODE_ENV: "production",
+        AUTH_PROVIDER: "oidc",
+      }),
+    ).toThrow(/SESSION_SECRET/i);
   });
 
   it("parses valid development env and defaults APP_TIMEZONE and DEFAULT_LOCALE", () => {

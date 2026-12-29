@@ -1,6 +1,8 @@
 import "server-only";
 import { z } from "zod";
 
+const DEV_SESSION_SECRET = "dev-session-secret-change-in-production-32chars";
+
 const emptyToUndefined = (val: unknown) =>
   typeof val === "string" && val.trim() === "" ? undefined : val;
 
@@ -24,7 +26,7 @@ const envSchema = z
     SESSION_SECRET: z
       .string()
       .min(16, "SESSION_SECRET must be at least 16 characters")
-      .default("dev-session-secret-change-in-production-32chars"),
+      .default(DEV_SESSION_SECRET),
 
     OBJECT_STORAGE_ENDPOINT: optionalString(),
     OBJECT_STORAGE_REGION: z.string().default("us-east-1"),
@@ -67,6 +69,13 @@ const envSchema = z
         code: z.ZodIssueCode.custom,
         path: ["AUTH_PROVIDER"],
         message: "Security error: AUTH_PROVIDER=mock is forbidden when NODE_ENV=production",
+      });
+    }
+    if (data.NODE_ENV === "production" && data.SESSION_SECRET === DEV_SESSION_SECRET) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["SESSION_SECRET"],
+        message: "Security error: SESSION_SECRET must be explicitly set to a strong non-default secret when NODE_ENV=production",
       });
     }
   });
