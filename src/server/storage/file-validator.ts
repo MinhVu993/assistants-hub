@@ -6,6 +6,7 @@ export const ALLOWED_EXTENSIONS = [
   "pdf",
   "docx",
   "xlsx",
+  "pptx",
   "png",
   "jpg",
   "jpeg",
@@ -21,6 +22,9 @@ const ALLOWED_MIMES_BY_EXTENSION: Record<AllowedExtension, readonly string[]> = 
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ],
   xlsx: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+  pptx: [
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ],
   png: ["image/png"],
   jpg: ["image/jpeg"],
   jpeg: ["image/jpeg"],
@@ -140,6 +144,7 @@ export function validateMagicBytes(
       return startsWithBytes(buffer, [0xff, 0xd8, 0xff]);
     case "docx":
     case "xlsx":
+    case "pptx":
       // ZIP local file header: 50 4B 03 04
       return startsWithBytes(buffer, [0x50, 0x4b, 0x03, 0x04]);
     default:

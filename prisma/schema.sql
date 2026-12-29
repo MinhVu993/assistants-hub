@@ -1056,3 +1056,10 @@ ALTER TABLE "FeedbackReply" ADD CONSTRAINT "FeedbackReply_ticketId_fkey" FOREIGN
 
 -- AddForeignKey
 ALTER TABLE "FeedbackReply" ADD CONSTRAINT "FeedbackReply_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- ----------------------------------------------------------------------------
+-- Migration: 20261229060000_add_announcement_linked_document
+-- ----------------------------------------------------------------------------
+ALTER TABLE "Announcement" ADD COLUMN "linkedDocumentId" TEXT;
+CREATE INDEX "Announcement_linkedDocumentId_idx" ON "Announcement"("linkedDocumentId");
+ALTER TABLE "Announcement" ADD CONSTRAINT "Announcement_linkedDocumentId_fkey" FOREIGN KEY ("linkedDocumentId") REFERENCES "Document"("id") ON DELETE SET NULL ON UPDATE CASCADE;

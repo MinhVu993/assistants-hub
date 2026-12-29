@@ -51,6 +51,7 @@ export const createAnnouncementDraftSchema = z.object({
   isPinned: z.boolean().default(false),
   requiresAck: z.boolean().default(false),
   ownerDepartmentId: z.string().trim().min(1).nullable().optional(),
+  linkedDocumentId: z.string().trim().min(1).nullable().optional(),
   locale: z.string().trim().min(2).max(16).default("vi-VN"),
   targets: z.array(targetRuleSchema).min(1, "Cần ít nhất một đối tượng nhận thông báo"),
 });

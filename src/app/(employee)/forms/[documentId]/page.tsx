@@ -23,6 +23,7 @@ import {
   formatLedgerDate,
   getContentStatusPresentation,
 } from "@/components/ledger/document-ledger";
+import { InlineDocumentPreview } from "@/components/ledger/inline-document-preview";
 import { AccessDeniedState, EmptyState } from "@/components/ui/state-views";
 import { DownloadDocumentButton } from "./_components/download-document-button";
 
@@ -228,6 +229,15 @@ export default async function EmployeeFormDetailPage({
           description="Biểu mẫu này chưa có phiên bản tệp nào sẵn sàng để tải xuống."
         />
       )}
+
+      {activeVersion ? (
+        <InlineDocumentPreview
+          documentId={detail.id}
+          versionId={activeVersion.id}
+          fileName={activeVersion.originalFileName}
+          mimeType={activeVersion.mimeType}
+        />
+      ) : null}
 
       {linkedContent ? (
         <section

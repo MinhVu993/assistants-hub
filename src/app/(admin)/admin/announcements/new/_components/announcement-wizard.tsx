@@ -26,10 +26,18 @@ export interface OrgOption {
   activeCount: number;
 }
 
+export interface DocumentOption {
+  id: string;
+  code: string;
+  title: string;
+  fileName: string;
+}
+
 export interface AnnouncementWizardProps {
   factories: OrgOption[];
   departments: OrgOption[];
   totalActiveEmployees: number;
+  availableDocuments?: DocumentOption[];
 }
 
 type PriorityValue = "NORMAL" | "IMPORTANT" | "URGENT";
@@ -84,6 +92,7 @@ export function AnnouncementWizard({
   factories,
   departments,
   totalActiveEmployees,
+  availableDocuments = [],
 }: AnnouncementWizardProps) {
   const router = useRouter();
   const [step, setStep] = useState<number>(1);
@@ -93,6 +102,7 @@ export function AnnouncementWizard({
   const [summary, setSummary] = useState("");
   const [priority, setPriority] = useState<PriorityValue>("NORMAL");
   const [ownerDepartmentId, setOwnerDepartmentId] = useState<string>("");
+  const [linkedDocumentId, setLinkedDocumentId] = useState<string>("");
   const [bodyText, setBodyText] = useState("");
 
   // Step 2 state
@@ -264,6 +274,7 @@ export function AnnouncementWizard({
         bodyJson: buildStructuredBodyJson(bodyText),
         priority,
         ownerDepartmentId: ownerDepartmentId || null,
+        linkedDocumentId: linkedDocumentId || null,
         displayFrom: new Date(displayFrom).toISOString(),
         displayUntil: displayUntil ? new Date(displayUntil).toISOString() : null,
         isPinned,
@@ -431,6 +442,29 @@ export function AnnouncementWizard({
                 placeholder="Tóm tắt nội dung chính hiển thị trên thẻ thông báo..."
                 className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--brand-action)] focus:outline-none"
               />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="ann-linked-doc"
+                className="block text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                Đính kèm tệp PDF / Công văn (hiển thị trực tiếp trong thông báo)
+              </label>
+              <select
+                id="ann-linked-doc"
+                value={linkedDocumentId}
+                onChange={(e) => setLinkedDocumentId(e.target.value)}
+                className="min-h-[42px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--brand-action)] focus:outline-none"
+              >
+                <option value="">Không đính kèm tệp</option>
+                {availableDocuments.map((doc) => (
+                  <option key={doc.id} value={doc.id}>
+                    {doc.code} — {doc.title}
+                    {doc.fileName ? ` (${doc.fileName})` : ""}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="space-y-1.5">

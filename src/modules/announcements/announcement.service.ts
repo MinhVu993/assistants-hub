@@ -166,6 +166,24 @@ export async function getEmployeeAnnouncementBySlug(userId: string, slug: string
       ownerDepartment: {
         select: { id: true, code: true, name: true },
       },
+      linkedDocument: {
+        select: {
+          id: true,
+          documentCode: true,
+          title: true,
+          versions: {
+            where: { status: "PUBLISHED" },
+            orderBy: { versionNumber: "desc" },
+            take: 1,
+            select: {
+              id: true,
+              versionLabel: true,
+              originalFileName: true,
+              mimeType: true,
+            },
+          },
+        },
+      },
       recipients: {
         where: { userId },
         take: 1,
@@ -205,6 +223,14 @@ export async function getEmployeeAnnouncementBySlug(userId: string, slug: string
     publishedAt: announcement.publishedAt,
     currentVersionNumber: announcement.currentVersionNumber,
     ownerDepartment: announcement.ownerDepartment,
+    linkedDocument: announcement.linkedDocument
+      ? {
+          id: announcement.linkedDocument.id,
+          documentCode: announcement.linkedDocument.documentCode,
+          title: announcement.linkedDocument.title,
+          version: announcement.linkedDocument.versions[0] ?? null,
+        }
+      : null,
     version: latest
       ? {
           id: latest.id,
@@ -320,6 +346,7 @@ export async function createAnnouncementDraft(
         isPinned: input.isPinned,
         requiresAck: input.requiresAck,
         ownerDepartmentId: input.ownerDepartmentId ?? null,
+        linkedDocumentId: input.linkedDocumentId ?? null,
         createdById: actor.userId,
         versions: {
           create: {

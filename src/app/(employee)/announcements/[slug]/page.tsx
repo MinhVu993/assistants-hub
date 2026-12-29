@@ -23,6 +23,7 @@ import {
   SafeStructuredContentRenderer,
 } from "@/components/ledger/document-ledger";
 import { StickyAckBar } from "@/components/ledger/sticky-ack-bar";
+import { InlineDocumentPreview } from "@/components/ledger/inline-document-preview";
 import { AccessDeniedState, EmptyState } from "@/components/ui/state-views";
 
 export const metadata = {
@@ -188,6 +189,28 @@ export default async function EmployeeAnnouncementDetailPage({
           <SafeStructuredContentRenderer bodyJson={detail.version?.bodyJson} />
         </div>
       </section>
+
+      {detail.linkedDocument?.version ? (
+        <section aria-label="Công văn / Tệp đính kèm" className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-wide text-[var(--text-primary)]">
+              Công văn &amp; Tệp đính kèm ({detail.linkedDocument.documentCode})
+            </h2>
+            <Link
+              href={`/forms/${detail.linkedDocument.id}`}
+              className="text-xs font-semibold text-[var(--brand-action)] hover:underline"
+            >
+              Xem chi tiết &amp; Tải xuống
+            </Link>
+          </div>
+          <InlineDocumentPreview
+            documentId={detail.linkedDocument.id}
+            versionId={detail.linkedDocument.version.id}
+            fileName={detail.linkedDocument.version.originalFileName}
+            mimeType={detail.linkedDocument.version.mimeType}
+          />
+        </section>
+      ) : null}
 
       <section
         aria-label="Tài liệu và biểu mẫu liên quan"

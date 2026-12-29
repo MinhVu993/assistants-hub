@@ -38,7 +38,7 @@ export default async function AdminNewAnnouncementPage() {
     );
   }
 
-  const [factories, departments, activeProfiles] = await Promise.all([
+  const [factories, departments, activeProfiles, publishedDocs] = await Promise.all([
     prisma.factory.findMany({
       where: { isActive: true },
       orderBy: { name: "asc" },
@@ -58,6 +58,22 @@ export default async function AdminNewAnnouncementPage() {
         userId: true,
         factoryId: true,
         departmentId: true,
+      },
+    }),
+    prisma.document.findMany({
+      where: { status: "PUBLISHED" },
+      orderBy: { updatedAt: "desc" },
+      take: 50,
+      select: {
+        id: true,
+        documentCode: true,
+        title: true,
+        versions: {
+          where: { status: "PUBLISHED" },
+          orderBy: { versionNumber: "desc" },
+          take: 1,
+          select: { originalFileName: true, mimeType: true },
+        },
       },
     }),
   ]);
@@ -107,6 +123,12 @@ export default async function AdminNewAnnouncementPage() {
             activeCount: departmentCounts[d.id] ?? 0,
           }))}
           totalActiveEmployees={activeProfiles.length}
+          availableDocuments={publishedDocs.map((d) => ({
+            id: d.id,
+            code: d.documentCode,
+            title: d.title,
+            fileName: d.versions[0]?.originalFileName ?? "",
+          }))}
         />
       </div>
     </main>

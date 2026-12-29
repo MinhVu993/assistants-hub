@@ -531,8 +531,9 @@ model Document {
   category        ContentCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   ownerDepartment Department?       @relation(fields: [ownerDepartmentId], references: [id], onDelete: SetNull)
   linkedContent   Content?          @relation(fields: [linkedContentId], references: [id], onDelete: SetNull)
-  createdBy       User              @relation("DocumentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  versions        DocumentVersion[]
+  createdBy           User              @relation("DocumentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  versions            DocumentVersion[]
+  linkedAnnouncements Announcement[]    @relation("AnnouncementLinkedDocument")
 
   @@index([categoryId, status])
   @@index([ownerDepartmentId])
@@ -608,6 +609,7 @@ model Announcement {
   isPinned             Boolean              @default(false)
   requiresAck          Boolean              @default(false)
   ownerDepartmentId    String?
+  linkedDocumentId     String?
   createdById          String
   approvedById         String?
   approvedAt           DateTime?
@@ -618,6 +620,7 @@ model Announcement {
   updatedAt            DateTime             @updatedAt
 
   ownerDepartment Department?             @relation(fields: [ownerDepartmentId], references: [id], onDelete: SetNull)
+  linkedDocument  Document?               @relation("AnnouncementLinkedDocument", fields: [linkedDocumentId], references: [id], onDelete: SetNull)
   createdBy       User                    @relation("AnnouncementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   approvedBy      User?                   @relation("AnnouncementApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
   publishedBy     User?                   @relation("AnnouncementPublishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
@@ -629,6 +632,7 @@ model Announcement {
   @@index([status, displayFrom, displayUntil])
   @@index([priority, isPinned])
   @@index([ownerDepartmentId])
+  @@index([linkedDocumentId])
 }
 
 model AnnouncementVersion {
