@@ -99,17 +99,6 @@ export interface DocumentAdminClientProps {
   canUpload: boolean;
 }
 
-async function computeSha256Hex(file: File): Promise<string> {
-  if (typeof crypto !== "undefined" && crypto.subtle) {
-    const buffer = await file.arrayBuffer();
-    const hashBuffer = await crypto.subtle.digest("SHA-256", buffer);
-    return Array.from(new Uint8Array(hashBuffer))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  }
-  return `fallback-${file.size}-${Date.now()}`.padEnd(32, "0");
-}
-
 export function DocumentAdminClient({
   categories,
   documents,
@@ -208,37 +197,35 @@ export function DocumentAdminClient({
     setIsUploading(true);
 
     try {
-      // 1. Request presigned upload URL (storageKey stays internal, never rendered)
-      const presignRes = await fetch("/api/v1/admin/files/presign-upload", {
+      // 1. Upload actual file binary to private server storage (validated with magic bytes & SHA-256)
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+
+      const uploadRes = await fetch("/api/v1/admin/files/upload", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fileName: selectedFile.name,
-          mimeType: selectedFile.type || "application/pdf",
-          fileSize: selectedFile.size,
-        }),
+        body: formData,
       });
 
-      const presignPayload = (await presignRes.json().catch(() => null)) as {
+      const uploadPayload = (await uploadRes.json().catch(() => null)) as {
         data?: {
-          uploadUrl: string;
           storageKey: string;
-          contentType: string;
+          originalFileName: string;
+          mimeType: string;
+          fileSize: number;
+          checksum: string;
         };
         error?: { message?: string };
       } | null;
 
-      if (!presignRes.ok || !presignPayload?.data?.storageKey) {
+      if (!uploadRes.ok || !uploadPayload?.data?.storageKey) {
         toast.error(
-          presignPayload?.error?.message ??
-            "Tệp không hợp lệ hoặc không thể khởi tạo phiên tải lên.",
+          uploadPayload?.error?.message ??
+            "Tệp không hợp lệ hoặc không thể tải tệp lên máy chủ.",
         );
         return;
       }
 
-      const checksum = await computeSha256Hex(selectedFile);
-
-      // 2. Register version metadata with the generated storageKey
+      // 2. Register version metadata with the server-verified storageKey & checksum
       const versionRes = await fetch(
         `/api/v1/admin/documents/${encodeURIComponent(selectedDocId)}/versions`,
         {
@@ -246,11 +233,11 @@ export function DocumentAdminClient({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             versionLabel: versionLabel.trim(),
-            storageKey: presignPayload.data.storageKey,
-            originalFileName: selectedFile.name,
-            mimeType: presignPayload.data.contentType,
-            fileSize: selectedFile.size,
-            checksum,
+            storageKey: uploadPayload.data.storageKey,
+            originalFileName: uploadPayload.data.originalFileName,
+            mimeType: uploadPayload.data.mimeType,
+            fileSize: uploadPayload.data.fileSize,
+            checksum: uploadPayload.data.checksum,
             effectiveFrom: new Date(effectiveFrom).toISOString(),
             effectiveUntil: effectiveUntil
               ? new Date(effectiveUntil).toISOString()

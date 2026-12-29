@@ -21,12 +21,14 @@ import { loadActorContext } from "@/server/authorization/actor-loader";
 import { PERMISSIONS } from "@/server/authorization/permissions";
 import { evaluateAccess } from "@/server/authorization/policy-engine";
 import { listAdminAnnouncements } from "@/modules/announcements/announcement.service";
+import { prisma } from "@/server/db/prisma";
 import {
   formatLedgerDate,
   getContentStatusPresentation,
 } from "@/components/ledger/document-ledger";
 import { AccessDeniedState, EmptyState } from "@/components/ui/state-views";
 import { AnnouncementActions } from "./_components/announcement-actions";
+import { EditAnnouncementButton } from "./_components/edit-announcement-button";
 
 export const metadata = {
   title: "Quản trị thông báo nội bộ | Cổng thông tin nhân viên",
@@ -143,16 +145,29 @@ export default async function AdminAnnouncementsPage({
   const parsedPage = Number.parseInt(sp.page ?? "1", 10);
   const page = Number.isNaN(parsedPage) || parsedPage < 1 ? 1 : parsedPage;
 
-  const result = await listAdminAnnouncements(
-    {
-      page,
-      pageSize: 20,
-      search: search || undefined,
-      status,
-      priority,
-    },
-    actor,
-  );
+  const [result, publishedDocs] = await Promise.all([
+    listAdminAnnouncements(
+      {
+        page,
+        pageSize: 20,
+        search: search || undefined,
+        status,
+        priority,
+      },
+      actor,
+    ),
+    prisma.document.findMany({
+      where: { status: "PUBLISHED" },
+      orderBy: { updatedAt: "desc" },
+      take: 50,
+      select: { id: true, documentCode: true, title: true },
+    }),
+  ]);
+  const availableDocuments = publishedDocs.map((d) => ({
+    id: d.id,
+    code: d.documentCode,
+    title: d.title,
+  }));
 
   const { items, pagination } = result;
   const hasFilters = Boolean(search || status || priority);
@@ -399,6 +414,17 @@ export default async function AdminAnnouncementsPage({
 
                         <td className="px-4 py-3.5 text-right whitespace-nowrap">
                           <div className="flex flex-wrap items-center justify-end gap-2">
+                            <EditAnnouncementButton
+                              announcementId={item.id}
+                              announcementCode={item.announcementCode}
+                              title={item.title}
+                              summary={item.summary}
+                              status={item.status}
+                              priority={item.priority}
+                              isPinned={item.isPinned}
+                              requiresAck={item.requiresAck}
+                              availableDocuments={availableDocuments}
+                            />
                             {item.status === "PUBLISHED" && canViewReport ? (
                               <Link
                                 href={`/admin/announcements/${item.id}/report`}

@@ -31,6 +31,7 @@ import {
   DocumentAdminClient,
   PublishDocumentVersionButton,
 } from "./_components/document-admin-client";
+import { EditDocumentButton } from "./_components/edit-document-button";
 
 export const metadata = {
   title: "Quản trị biểu mẫu & tài liệu | Cổng thông tin nhân viên",
@@ -397,6 +398,15 @@ export default async function AdminDocumentsPage({
                                 versionLabel={versionLabel}
                               />
                             ) : null}
+
+                            <EditDocumentButton
+                              documentId={doc.id}
+                              documentCode={doc.documentCode}
+                              title={doc.title}
+                              description={doc.description}
+                              isSensitive={doc.isSensitive}
+                              status={doc.status}
+                            />
 
                             <Link
                               href={`/forms/${doc.id}`}

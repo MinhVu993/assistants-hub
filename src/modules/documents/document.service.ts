@@ -14,6 +14,7 @@ import {
   createPresignedDownloadUrl,
   createPresignedUploadUrl,
 } from "@/server/storage/object-storage";
+import { hasPrivateFile } from "@/server/storage/local-private-storage";
 import type {
   CreateDocumentInput,
   CreateDocumentVersionInput,
@@ -284,12 +285,16 @@ export async function getDocumentDetail(
   };
 }
 
-export async function requestDocumentDownloadUrl(
+export interface ResolvedAuthorizedDocumentFile extends DocumentDownloadUrlDto {
+  storageKey: string;
+}
+
+export async function resolveAuthorizedDocumentFile(
   documentId: string,
   versionId: string | undefined,
   actor: ActorContext,
   requestId: string,
-): Promise<DocumentDownloadUrlDto> {
+): Promise<ResolvedAuthorizedDocumentFile> {
   requireAccess(actor, PERMISSIONS.CONTENT_READ);
 
   const doc = await prisma.document.findUnique({
@@ -329,11 +334,14 @@ export async function requestDocumentDownloadUrl(
   }
 
   const expiresInSeconds = 60;
-  const downloadUrl = createPresignedDownloadUrl({
-    storageKey: targetVersion.storageKey,
-    downloadFileName: targetVersion.originalFileName,
-    expiresInSeconds,
-  });
+  const localExists = await hasPrivateFile(targetVersion.storageKey);
+  const downloadUrl = localExists
+    ? `/api/v1/documents/${encodeURIComponent(doc.id)}/preview?versionId=${encodeURIComponent(targetVersion.id)}&download=1`
+    : createPresignedDownloadUrl({
+        storageKey: targetVersion.storageKey,
+        downloadFileName: targetVersion.originalFileName,
+        expiresInSeconds,
+      });
 
   const isExpired = isDocumentVersionExpired(targetVersion.effectiveUntil);
 
@@ -356,12 +364,35 @@ export async function requestDocumentDownloadUrl(
   });
 
   return {
+    storageKey: targetVersion.storageKey,
     downloadUrl,
     expiresInSeconds,
     fileName: targetVersion.originalFileName,
     mimeType: targetVersion.mimeType,
     fileSize: targetVersion.fileSize,
     isExpired,
+  };
+}
+
+export async function requestDocumentDownloadUrl(
+  documentId: string,
+  versionId: string | undefined,
+  actor: ActorContext,
+  requestId: string,
+): Promise<DocumentDownloadUrlDto> {
+  const resolved = await resolveAuthorizedDocumentFile(
+    documentId,
+    versionId,
+    actor,
+    requestId,
+  );
+  return {
+    downloadUrl: resolved.downloadUrl,
+    expiresInSeconds: resolved.expiresInSeconds,
+    fileName: resolved.fileName,
+    mimeType: resolved.mimeType,
+    fileSize: resolved.fileSize,
+    isExpired: resolved.isExpired,
   };
 }
 

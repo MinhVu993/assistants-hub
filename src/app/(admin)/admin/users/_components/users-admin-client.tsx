@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { AdminUserListItem, ListUsersResult } from "@/modules/users/user.service";
 import { CsvImportPanel } from "./csv-import-panel";
+import { EditUserButton } from "./edit-user-button";
 
 interface UsersAdminClientProps {
   canImport: boolean;
@@ -355,6 +356,7 @@ export function UsersAdminClient({
                     <th className="px-4 py-3">Chức danh</th>
                     <th className="px-4 py-3">Vai trò</th>
                     <th className="px-4 py-3">Trạng thái</th>
+                    <th className="px-4 py-3 text-right">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
@@ -413,6 +415,19 @@ export function UsersAdminClient({
                           >
                             {badge.label}
                           </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <EditUserButton
+                            userId={item.id}
+                            employeeCode={item.employeeCode}
+                            displayName={item.profile?.fullName ?? item.displayName}
+                            status={item.status}
+                            positionName={item.profile?.positionName ?? null}
+                            roles={item.roles}
+                            onSaved={() => {
+                              void fetchUsers();
+                            }}
+                          />
                         </td>
                       </tr>
                     );
